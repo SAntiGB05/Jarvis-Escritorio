@@ -18,10 +18,12 @@ descarta la petición.
   - `limitar_escritura.py` — hook PreToolUse de las herramientas que escriben: deniega si el turno leyó contenido externo y espera la confirmación física (doble clic, `data/avisos/confirmar.json` + `confirmado-<nonce>`)
   - `politica.py` — qué escribe, qué confirma y qué es no confiable (núcleo + manifiestos)
   - `comun.py` — utilidades compartidas (subprocess con lista y timeout, AppleScript con argv, JSON, paquetes, Llavero)
-  - `fastpath.py` — comandos frecuentes sin Claude (volumen, Spotify, hora, abrir app)
+  - `fastpath.py` — comandos frecuentes sin Claude (volumen, Spotify, hora, abrir app, «activa nota por voz»)
+  - `grabadora.py` — grabadora de notas de voz (sounddevice; guarda .m4a con `afconvert`). La usa la ventana «Nota de voz» de `control.py` (`ApiNotas`); mientras graba existe `data/avisos/grabando` (con el PID de la app) y `oido.py` deja de escuchar órdenes
   - `brain.py`, `claude_env.py`, `usage_store.py`, `data_paths.py` (reducido) — del proyecto original (ethanplusai/jarvis, licencia de uso personal)
 - `paquetes/<id>/` — paquetes de capacidad: `paquete.json` (herramientas, `escritura`, `confirmacion`, `no_confiables`, `permisos_macos`), `SKILL.md` y `herramientas.py`. Activos en `data/paquetes.json`; `cerebro.py` genera con ellos `--tools`, `cerebro/.claude/skills/`, los matchers de los hooks y `--paquetes` del servidor MCP
 - `cerebro/CLAUDE.md` — instrucciones del cerebro (nombre y personalidad llegan por `JARVIS_NAME` / `JARVIS_PERSONA`)
+- `interfaz/notas/` — ventana «Nota de voz» (HTML/JS sin compilar, tokens de `theme.ts`)
 - `interfaz/orbe/` — la esfera (Three.js, `vendor/three`)
 - `interfaz/ajustes/` — ventana de ajustes en React + Vite + TS (`npm run build` → `dist/`, con enlace `dist/orbe → ../../orbe`)
 - `empaquetar/` — `crear_app.sh`, `lanzador.c` (ejecutable nativo que incrusta Python.framework y usa el `.venv`), `Info.plist`, `icono.py`
@@ -48,6 +50,6 @@ al recompilar; sin él, `crear_app.sh` firma ad hoc.
 
 Ajustes: `.env` (se aplica al reiniciar el motor), `data/orb.json` y
 `sitios_permitidos.txt` (al instante). La app y el motor se avisan con
-archivos en `data/avisos/` (0700: `abrir_ajustes`, `salir`, `vista_previa.json`,
+archivos en `data/avisos/` (0700: `abrir_ajustes`, `abrir_notas`, `grabando`, `salir`, `vista_previa.json`,
 `confirmar.json`). El secreto de Spotify está en el Llavero
 (`comun.secreto_leer`), no en `.env`.

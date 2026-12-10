@@ -19,6 +19,7 @@ AVISOS = DATA / "avisos"            # la app y el motor se avisan con archivos a
 CEREBRO = RAIZ / "cerebro"          # cwd de `claude -p`: CLAUDE.md (+ mcp.json y .claude/ generados)
 ORBE_HTML = RAIZ / "interfaz" / "orbe" / "index.html"
 AJUSTES_HTML = RAIZ / "interfaz" / "ajustes" / "dist" / "index.html"
+NOTAS_HTML = RAIZ / "interfaz" / "notas" / "index.html"   # grabadora de notas de voz
 
 CONTROL = CODIGO / "control.py"     # la app
 MOTOR = CODIGO / "motor.py"         # esfera + oído + cerebro
@@ -38,4 +39,5 @@ AVISOS_PROGRAMADOS = DATA / "avisos_programados.json"
 LIMITES = DATA / "limites.jsonl"                     # lo que Jarvis no pudo hacer (registrar_limite)
 ACTIVIDAD = DATA / "actividad.jsonl"
 BUSQUEDAS = DATA / "busquedas.log"
+NOTAS_CONFIG = DATA / "notas_voz.json"                # última carpeta donde se guardó una nota
 CONFIRMAR = AVISOS / "confirmar.json"                # confirmación física pendiente (doble clic)

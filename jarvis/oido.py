@@ -18,6 +18,7 @@ import queue
 import re
 import threading
 import time
+from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
@@ -27,6 +28,28 @@ log = logging.getLogger("jarvis.oido")
 
 SR = 16000
 FRAME = 1280                     # 80 ms, lo que espera openWakeWord
+
+
+# La grabadora de notas de voz (grabadora.py, en la app) crea este archivo con
+# su PID mientras graba: el oído no debe tomar la nota como órdenes.
+_GRABANDO = Path(__file__).resolve().parent.parent / "data" / "avisos" / "grabando"
+_grabando_cache = [0.0, False]
+
+
+def grabando_nota() -> bool:
+    """¿Hay una nota de voz en curso? (comprobado como mucho 2 veces por segundo)."""
+    ahora = time.monotonic()
+    if ahora - _grabando_cache[0] < 0.5:
+        return _grabando_cache[1]
+    activo = False
+    try:
+        pid = int(_GRABANDO.read_text().strip() or 0)
+        os.kill(pid, 0)                          # si la app murió grabando, el aviso no cuenta
+        activo = True
+    except (OSError, ValueError):
+        pass
+    _grabando_cache[:] = [ahora, activo]
+    return activo
 
 
 def _env_float(name: str, default: float) -> float:
@@ -121,6 +144,10 @@ class Oido:
             f = self._frame()
             if f is None or self._muted.is_set():
                 continue
+            if grabando_nota():                        # dictando una nota de voz
+                seg, voiced, silence = [], 0, 0
+                pre.clear()
+                continue
             rms = float(np.sqrt(np.mean(f.astype(np.float32) ** 2)))
             thr = max(450.0, self.noise_floor * self.wake_sens)
             if not seg:
@@ -175,8 +202,8 @@ class Oido:
         t0 = time.monotonic()
         last_voice = t0
         while True:
-            if self.cancelar.is_set():
-                return None
+            if self.cancelar.is_set() or grabando_nota():
+                return None                        # nota de voz en curso: termina la conversación
             f = self._frame()
             now = time.monotonic()
             if f is None:

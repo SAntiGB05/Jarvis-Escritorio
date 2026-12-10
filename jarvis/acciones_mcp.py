@@ -17,6 +17,7 @@ Herramientas:
   buscar_wikipedia, leer_pagina   — internet SOLO en sitios de sitios_permitidos.txt
   clima                           — open-meteo para tu ubicación fija
   abrir_ajustes                   — abre la ventana de ajustes de la app
+  abrir_notas_voz                 — abre la grabadora de notas de voz de Jarvis
   programar_aviso                 — Jarvis lo dice en voz alta a la hora indicada
   registrar_limite                — anota lo que no pudo hacer (métricas del panel)
 
@@ -666,6 +667,18 @@ def abrir_ajustes(args: dict) -> tuple[bool, str]:
     return True, "Ajustes abiertos."
 
 
+def abrir_notas_voz(args: dict) -> tuple[bool, str]:
+    """La app (control.py) vigila este aviso y abre la ventana «Nota de voz»
+    (la grabadora propia de Jarvis, no Notas de Voz de Apple)."""
+    avisos = rutas.AVISOS
+    try:
+        avisos.mkdir(parents=True, exist_ok=True)
+        (avisos / "abrir_notas").write_text(str(time.time()))
+    except OSError as e:
+        return False, f"No pude abrir la grabadora: {e}"
+    return True, "Grabadora de notas de voz abierta."
+
+
 def programar_aviso(args: dict) -> tuple[bool, str]:
     """Lo guarda en data/avisos_programados.json; el motor lo dice en voz alta
     a esa hora (respetando No molestar y el horario de silencio)."""
@@ -703,6 +716,7 @@ def registrar_limite(args: dict) -> tuple[bool, str]:
 
 TOOLS = {
     "abrir_ajustes": (abrir_ajustes, "Abre la ventana de ajustes del propio asistente (nombre, voz, orbe, permisos…).", {}, []),
+    "abrir_notas_voz": (abrir_notas_voz, "Abre la grabadora de notas de voz propia del asistente (grabar, pausar, reproducir y guardar). Úsala cuando pidan una nota de voz o la grabadora; nunca abras Notas de Voz de Apple para eso.", {}, []),
     "abrir_app": (abrir_app, "Abre una aplicación instalada en el Mac (p. ej. CapCut, Spotify, Safari, Notas).",
                   {"nombre": {"type": "string", "description": "Nombre de la app"}}, ["nombre"]),
     "cerrar_app": (cerrar_app, "Cierra una aplicación abierta.",

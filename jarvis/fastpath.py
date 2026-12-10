@@ -3,7 +3,7 @@ fastpath.py — comandos frecuentes resueltos en el motor, sin pasar por Claude
 (plan de mejoras, punto 10): respuesta en milisegundos y sin gastar cuota.
 
 Solo reglas que coinciden CON SEGURIDAD y solo acciones de bajo riesgo (volumen,
-Spotify, la hora, abrir una app conocida). Si nada coincide, devuelve None y la
+Spotify, la hora, abrir una app conocida, la grabadora de notas de voz). Si nada coincide, devuelve None y la
 petición va a Claude como siempre. Se desactiva con JARVIS_FASTPATH=0.
 """
 from __future__ import annotations
@@ -78,6 +78,13 @@ def intentar(texto: str) -> tuple[bool, str, str] | None:
         if re.fullmatch(patron, t):
             ok, msg = acciones_mcp.spotify_control({"accion": accion})
             return ok, msg, "spotify_control"
+
+    # La grabadora propia de Jarvis (no Notas de Voz de Apple).
+    if re.fullmatch(r"(?:(?:activa|activar|abre|abrir|abreme|ábreme|inicia|iniciar|quiero|graba|grabar|hacer|haz)"
+                    r"(?: (?:grabar|hacer))? )?(?:una |la |las |un |mis )?(?:nota|notas|grabación|grabacion) (?:por|de) voz"
+                    r"|(?:(?:abre|activa) )?(?:la )?grabadora(?: de voz| de notas)?", t):
+        ok, msg = acciones_mcp.abrir_notas_voz({})
+        return ok, ("Listo, aquí tienes la grabadora." if ok else msg), "abrir_notas_voz"
 
     if re.fullmatch(r"(?:qué|que) hora es|dime la hora|la hora", t):
         ahora = datetime.now()

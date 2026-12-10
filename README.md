@@ -26,6 +26,12 @@ Dock). Desde ahí: **Abrir ajustes…** (⌘,), detener/iniciar, reiniciar y sal
 También puedes decir «Raphael, abre los ajustes» o abrir Jarvis desde
 Spotlight.
 
+**Nota de voz:** di «Raphael, activa nota por voz» (o «abre la grabadora»),
+o usa **Nota de voz…** (⌘N) en el menú. Una ventana pequeña para grabar,
+pausar, reproducir y guardar la nota (.m4a) en la carpeta que elijas; recuerda
+la última. Atajos: espacio grabar/detener, P pausar, Enter reproducir, ⌘S
+guardar. Mientras grabas, Jarvis no escucha órdenes.
+
 La ventana de ajustes permite cambiar nombre, palabra de activación,
 personalidad, cerebro (Haiku/Sonnet/Opus), voz, oído, el orbe (color, tamaño,
 densidad, posición…), Spotify, clima y los sitios permitidos, y ver permisos,
@@ -92,6 +98,7 @@ Aplicado según `Jarvis_Plan_de_Mejoras.pdf`. La tabla completa de funciones
 jarvis/        código Python: app (control), motor, oído, voz, cerebro, herramientas
 cerebro/       carpeta de trabajo del cerebro (sus instrucciones)
 interfaz/
+  notas/       grabadora de notas de voz
   orbe/        la esfera (Three.js)
   ajustes/     ventana de ajustes (React + Vite + TypeScript)
 empaquetar/    construcción de Jarvis.app (lanzador nativo, icono, Info.plist)

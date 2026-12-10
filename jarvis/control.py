@@ -1093,6 +1093,64 @@ class Api:
 
 
 # ---------------------------------------------------------------------------
+# puente con la ventana «Nota de voz» (interfaz/notas)
+# ---------------------------------------------------------------------------
+
+class ApiNotas:
+    def __init__(self, app: "Aplicacion"):
+        import grabadora
+        self._app = app
+        self._g = grabadora.Grabadora()
+
+    def notas_estado(self) -> dict:
+        return self._g.info()
+
+    def notas_grabar(self) -> dict:
+        return self._g.grabar()
+
+    def notas_pausar(self) -> dict:
+        return self._g.pausar()
+
+    def notas_detener(self) -> dict:
+        return self._g.detener()
+
+    def notas_reproducir(self) -> dict:
+        return self._g.reproducir()
+
+    def notas_descartar(self) -> dict:
+        return self._g.descartar()
+
+    def notas_forma(self) -> list:
+        return self._g.forma()
+
+    def notas_guardar(self) -> dict:
+        import grabadora
+        if self._g.estado in ("grabando", "pausado"):
+            self._g.detener()
+        if self._g.estado == "vacio":
+            return {**self._g.info(), "error": "No hay nada grabado."}
+        try:
+            r = self._app.notas.create_file_dialog(
+                webview.FileDialog.SAVE, directory=grabadora.carpeta_inicial(),
+                save_filename=grabadora.nombre_sugerido())
+        except Exception as e:
+            log.warning("diálogo de guardar: %s", e)
+            return {**self._g.info(), "error": "No pude abrir el diálogo para guardar."}
+        if isinstance(r, (list, tuple)):
+            r = r[0] if r else None
+        if not r:
+            return self._g.info()                    # cancelado
+        destino = Path(r)
+        return self._g.guardar(str(destino.parent / grabadora.nombre_seguro(destino.name)))
+
+    def al_esconder(self) -> None:
+        self._g.cerrar()
+
+    def apagar(self) -> None:
+        self._g.apagar()
+
+
+# ---------------------------------------------------------------------------
 # la aplicación: barra de menús + ventana de ajustes
 # ---------------------------------------------------------------------------
 
@@ -1119,6 +1177,15 @@ class Aplicacion:
             hidden=True, background_color="#15120F", text_select=False)
         self.win.events.closing += self._al_cerrar
         self.win.events.loaded += self._preparar_ventana
+        # Grabadora de notas de voz: ventana pequeña, también escondida hasta que se pide.
+        self.api_notas = ApiNotas(self)
+        self.notas_visible = False
+        self.notas = webview.create_window(
+            "Nota de voz", url=str(rutas.NOTAS_HTML), js_api=self.api_notas,
+            width=340, height=232, resizable=False, hidden=True,
+            background_color="#15120F", text_select=False)
+        self.notas.events.closing += self._al_cerrar_notas
+        self.notas.events.loaded += self._preparar_notas
 
     # ---- ventana ----
     def _al_cerrar(self):
@@ -1127,33 +1194,58 @@ class Aplicacion:
         _main(self.ocultar_ajustes)
         return False                                  # cerrar = esconder
 
+    def _al_cerrar_notas(self):
+        if self.saliendo:
+            return True
+        _main(self.ocultar_notas)
+        return False
+
+    @staticmethod
+    def _barra_transparente(w) -> None:
+        """La cabecera del diseño va debajo de una barra de título transparente:
+        solo quedan los semáforos nativos."""
+        import AppKit
+        w.setStyleMask_(w.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
+        w.setTitlebarAppearsTransparent_(True)
+        w.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+        try:
+            w.setTitlebarSeparatorStyle_(1)    # NSTitlebarSeparatorStyleNone
+        except Exception:
+            pass
+        # pywebview pinta el fondo de la barra de título; aquí debe ser transparente.
+        cerrar = w.standardWindowButton_(AppKit.NSWindowCloseButton)
+        barra = cerrar.superview().superview() if cerrar is not None else None
+        pendientes = [barra] if barra is not None else []
+        while pendientes:
+            v = pendientes.pop()
+            if v.isKindOfClass_(AppKit.NSVisualEffectView):
+                v.setHidden_(True)
+            elif v.respondsToSelector_("setBackgroundColor:") and not v.isKindOfClass_(AppKit.NSButton):
+                v.setBackgroundColor_(AppKit.NSColor.clearColor())
+            pendientes.extend(v.subviews() or [])
+
     def _preparar_ventana(self):
         def aplicar():
             try:
-                import AppKit
-                w = self.win.native
-                # La cabecera del diseño (44 px) va debajo de una barra de título
-                # transparente: solo quedan los semáforos nativos.
-                w.setStyleMask_(w.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
-                w.setTitlebarAppearsTransparent_(True)
-                w.setTitleVisibility_(AppKit.NSWindowTitleHidden)
-                try:
-                    w.setTitlebarSeparatorStyle_(1)    # NSTitlebarSeparatorStyleNone
-                except Exception:
-                    pass
-                # pywebview pinta el fondo de la barra de título; aquí debe ser transparente.
-                cerrar = w.standardWindowButton_(AppKit.NSWindowCloseButton)
-                barra = cerrar.superview().superview() if cerrar is not None else None
-                pendientes = [barra] if barra is not None else []
-                while pendientes:
-                    v = pendientes.pop()
-                    if v.isKindOfClass_(AppKit.NSVisualEffectView):
-                        v.setHidden_(True)
-                    elif v.respondsToSelector_("setBackgroundColor:") and not v.isKindOfClass_(AppKit.NSButton):
-                        v.setBackgroundColor_(AppKit.NSColor.clearColor())
-                    pendientes.extend(v.subviews() or [])
+                self._barra_transparente(self.win.native)
             except Exception as e:
                 log.warning("no pude ajustar la barra de título: %s", e)
+            self.apariencia(_leer_json(UI_FILE, {}).get("theme", "oscuro"))
+        _main(aplicar)
+
+    def _preparar_notas(self):
+        def aplicar():
+            try:
+                import AppKit
+                w = self.notas.native
+                self._barra_transparente(w)
+                for b in (AppKit.NSWindowMiniaturizeButton, AppKit.NSWindowZoomButton):
+                    boton = w.standardWindowButton_(b)
+                    if boton is not None:
+                        boton.setHidden_(True)
+                w.setMovableByWindowBackground_(True)
+            except Exception as e:
+                log.warning("no pude ajustar la ventana de notas: %s", e)
             self.apariencia(_leer_json(UI_FILE, {}).get("theme", "oscuro"))
         _main(aplicar)
 
@@ -1163,13 +1255,44 @@ class Aplicacion:
                 import AppKit
                 name = {"claro": AppKit.NSAppearanceNameAqua, "oscuro": AppKit.NSAppearanceNameDarkAqua}.get(mode)
                 ap = AppKit.NSAppearance.appearanceNamed_(name) if name else None
-                self.win.native.setAppearance_(ap)
-                self.win.native.setBackgroundColor_(
-                    AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.965, 0.953, 0.933, 1) if mode == "claro"
-                    else AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.082, 0.071, 0.059, 1))
+                fondo = (AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.965, 0.953, 0.933, 1) if mode == "claro"
+                         else AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.082, 0.071, 0.059, 1))
+                for ventana in (self.win, self.notas):
+                    if ventana.native is not None:
+                        ventana.native.setAppearance_(ap)
+                        ventana.native.setBackgroundColor_(fondo)
             except Exception as e:
                 log.debug("apariencia: %s", e)
         _main(aplicar)
+
+    def mostrar_notas(self, *_):
+        def aplicar():
+            import AppKit
+            app = AppKit.NSApplication.sharedApplication()
+            w = self.notas.native
+            if w is None:
+                return
+            app.setActivationPolicy_(0)
+            if w.isMiniaturized():
+                w.deminiaturize_(None)
+            if not self.notas_visible:
+                w.center()
+            w.makeKeyAndOrderFront_(None)
+            app.activateIgnoringOtherApps_(True)
+            self.notas_visible = True
+        _main(aplicar)
+
+    def ocultar_notas(self, *_):
+        self.api_notas.al_esconder()                  # pausa la grabación o la reproducción
+
+        def aplicar():
+            import AppKit
+            if self.notas.native is not None:
+                self.notas.native.orderOut_(None)
+            if not self.visible:
+                AppKit.NSApplication.sharedApplication().setActivationPolicy_(1)
+        _main(aplicar)
+        self.notas_visible = False
 
     # OJO: show/hide/destroy/evaluate_js de pywebview esperan a eventos que
     # produce el hilo principal; llamadas DESDE él (menú, Apple Events) se
@@ -1199,7 +1322,8 @@ class Aplicacion:
             import AppKit
             if self.win.native is not None:
                 self.win.native.orderOut_(None)
-            AppKit.NSApplication.sharedApplication().setActivationPolicy_(1)   # sin Dock
+            if not self.notas_visible:
+                AppKit.NSApplication.sharedApplication().setActivationPolicy_(1)   # sin Dock
         _main(aplicar)
         self.visible = False
 
@@ -1221,6 +1345,9 @@ class Aplicacion:
         class Destino(NSObject):
             def abrir_(self, sender):
                 app.mostrar_ajustes()
+
+            def notas_(self, sender):
+                app.mostrar_notas()
 
             def alternar_(self, sender):
                 if app.motor.en_marcha():
@@ -1255,7 +1382,8 @@ class Aplicacion:
         self._mi_estado = menu.addItemWithTitle_action_keyEquivalent_("", None, "")
         self._mi_estado.setEnabled_(False)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
-        for title, sel, key in (("Abrir ajustes…", "abrir:", ","), ("", "alternar:", ""), ("Reiniciar", "reiniciar:", "")):
+        for title, sel, key in (("Abrir ajustes…", "abrir:", ","), ("Nota de voz…", "notas:", "n"),
+                                ("", "alternar:", ""), ("Reiniciar", "reiniciar:", "")):
             it = menu.addItemWithTitle_action_keyEquivalent_(title, sel, key)
             it.setTarget_(self._menu_target)
             if sel == "alternar:":
@@ -1299,6 +1427,10 @@ class Aplicacion:
                 if aviso.exists():
                     aviso.unlink(missing_ok=True)
                     self.mostrar_ajustes()
+                aviso = AVISOS / "abrir_notas"
+                if aviso.exists():
+                    aviso.unlink(missing_ok=True)
+                    self.mostrar_notas()
                 if (AVISOS / "salir").exists():
                     (AVISOS / "salir").unlink(missing_ok=True)
                     self.salir()
@@ -1313,6 +1445,7 @@ class Aplicacion:
         log.info("saliendo")
         self.api.mic_stop()
         self.api.preview_orb(None)
+        self.api_notas.apagar()
         self.motor.detener()
         logging.shutdown()
         os._exit(0)          # sin pasar por pywebview: su cierre puede esperar al hilo principal

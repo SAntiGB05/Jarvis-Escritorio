@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nota de voz</title>
+<style>
+  @font-face { font-family: 'JetBrains Mono'; font-weight: 400; src: url(fuentes/jetbrains-mono-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'JetBrains Mono'; font-weight: 500; src: url(fuentes/jetbrains-mono-latin-500-normal.woff2) format('woff2'); }
+
+  /* Tokens de Jarvis (interfaz/ajustes/src/theme.ts) */
+  :root {
+    --gold: #FF9A2E; --gold-h: #FFAD52; --on-gold: #1A0F04;
+    --win: #15120F; --tx: #F2EDE6; --tx3: #A39A8F; --tx5: #5E5750;
+    --acc: #FFCF80; --red: #FF4A3D; --red-s: #FF8A80; --blue: #8DB8FF;
+    --ln: 255,236,210; --sf: 255,240,220; --well: rgba(0,0,0,.3);
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --win: #F6F3EE; --tx: #1C1814; --tx3: #5F564C; --tx5: #A39A8F;
+      --acc: #A65200; --red-s: #C4301F; --blue: #1F5FD1;
+      --ln: 60,40,20; --sf: 60,40,20; --well: rgba(255,255,255,.8);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--win); color: var(--tx);
+    font-family: var(--sans); -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default; }
+
+  .barra { height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px;
+    font-size: 12px; font-weight: 600; color: var(--tx3); letter-spacing: .02em; }
+  .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--tx5); transition: background .2s; }
+  .punto.vivo { background: var(--red); box-shadow: 0 0 8px var(--red); animation: latido 1.2s ease-in-out infinite; }
+  @keyframes latido { 50% { opacity: .35; } }
+
+  main { padding: 2px 18px 16px; }
+  .reloj { display: flex; align-items: baseline; justify-content: space-between; }
+  #tiempo { font-family: var(--mono); font-weight: 500; font-size: 34px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  #estado { font-size: 11.5px; color: var(--tx3); }
+  #estado.rojo { color: var(--red-s); } #estado.oro { color: var(--acc); }
+
+  .onda { margin-top: 8px; height: 46px; border-radius: 10px; background: var(--well);
+    border: 1px solid rgba(var(--ln), .1); overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .controles { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; }
+  .grupo { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; border: 0; cursor: pointer; display: grid; place-items: center; color: var(--tx);
+    transition: background .15s, opacity .15s, transform .08s; }
+  button:active:not(:disabled) { transform: scale(.94); }
+  button:disabled { opacity: .3; cursor: default; }
+  button:focus-visible { outline: 2px solid rgba(255,154,46,.6); outline-offset: 2px; }
+  .redondo { width: 36px; height: 36px; border-radius: 50%; background: rgba(var(--sf), .06); border: 1px solid rgba(var(--ln), .1); }
+  .redondo:hover:not(:disabled) { background: rgba(var(--sf), .11); }
+  .redondo svg { width: 15px; height: 15px; fill: currentColor; }
+
+  #grabar { width: 52px; height: 52px; border-radius: 50%; background: transparent; border: 2px solid rgba(var(--ln), .25); }
+  #grabar .nucleo { width: 38px; height: 38px; border-radius: 50%; background: var(--red);
+    transition: all .2s cubic-bezier(.3,.7,.4,1); }
+  #grabar.activo .nucleo { width: 18px; height: 18px; border-radius: 4px; }
+  #grabar:hover .nucleo { filter: brightness(1.1); }
+
+  #guardar { height: 32px; padding: 0 14px; border-radius: 8px; background: var(--gold); color: var(--on-gold);
+    font-size: 12.5px; font-weight: 600; }
+  #guardar:hover:not(:disabled) { background: var(--gold-h); }
+
+  #aviso { margin-top: 10px; height: 15px; font-size: 11px; color: var(--tx3); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  #aviso.error { color: var(--red-s); } #aviso.ok { color: var(--blue); }
+</style>
+</head>
+<body>
+<div class="barra pywebview-drag-region"><span class="punto" id="punto"></span>Nota de voz</div>
+<main>
+  <div class="reloj">
+    <span id="tiempo">00:00</span>
+    <span id="estado">Lista para grabar</span>
+  </div>
+  <div class="onda"><canvas id="onda"></canvas></div>
+  <div class="controles">
+    <div class="grupo">
+      <button class="redondo" id="descartar" title="Descartar" aria-label="Descartar">
+        <svg viewBox="0 0 16 16"><path d="M6 1h4l.5 1H14v1.5H2V2h3.5zM3 5h10l-.8 9.2a1 1 0 0 1-1 .8H4.8a1 1 0 0 1-1-.8z"/></svg>
+      </button>
+      <button class="redondo" id="pausar" title="Pausar" aria-label="Pausar">
+        <svg viewBox="0 0 16 16" id="ico-pausa"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+      </button>
+    </div>
+    <button id="grabar" title="Grabar" aria-label="Grabar"><span class="nucleo"></span></button>
+    <div class="grupo">
+      <button class="redondo" id="reproducir" title="Reproducir" aria-label="Reproducir">
+        <svg viewBox="0 0 16 16" id="ico-repro"><path d="M4 2.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L5.2 1.5A.8.8 0 0 0 4 2.2z"/></svg>
+      </button>
+      <button id="guardar" title="Guardar en una carpeta">Guardar</button>
+    </div>
+  </div>
+  <div id="aviso"></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PLAY = '<path d="M4 2.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L5.2 1.5A.8.8 0 0 0 4 2.2z"/>';
+const PAUSA = '<rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/>';
+const ETIQUETA = {
+  vacio: ['Lista para grabar', ''], grabando: ['Grabando', 'rojo'], pausado: ['En pausa', 'oro'],
+  listo: ['Sin guardar', ''], reproduciendo: ['Reproduciendo', 'oro'], repro_pausa: ['Reproducción en pausa', ''],
+};
+let st = { estado: 'vacio', duracion: 0, posicion: 0, nivel: 0, guardado: null };
+let niveles = [];          // nivel en vivo mientras se graba
+let forma = [];            // picos de la toma terminada
+let confirmarNueva = 0;    // segundo clic para descartar una toma sin guardar
+let ocupado = false;
+
+const api = () => window.pywebview && window.pywebview.api;
+const fmt = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60);
+  return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0'); };
+
+function aviso(texto, clase = '') { const a = $('aviso'); a.textContent = texto || ''; a.className = clase; a.title = texto || ''; }
+
+async function llamar(fn, ...args) {
+  if (!api() || ocupado) return;
+  ocupado = true;
+  try {
+    const r = await api()[fn](...args);
+    if (r) { aplicar(r); if (r.error) aviso(r.error, 'error'); }
+    return r;
+  } finally { ocupado = false; }
+}
+
+function aplicar(r) {
+  const antes = st.estado;
+  st = r;
+  if (r.estado === 'grabando' && antes !== 'grabando' && antes !== 'pausado') { niveles = []; forma = []; }
+  if ((r.estado === 'listo' || r.estado === 'reproduciendo') && !forma.length) cargarForma();
+  if (r.estado === 'vacio') { forma = []; niveles = []; }
+  pintar();
+}
+async function cargarForma() { if (api()) forma = await api().notas_forma() || []; }
+
+function pintar() {
+  const e = st.estado;
+  const grabando = e === 'grabando' || e === 'pausado';
+  const hayToma = !grabando && e !== 'vacio';
+  const [txt, cls] = ETIQUETA[e] || ['', ''];
+  $('estado').textContent = e === 'listo' && st.guardado ? 'Guardada' : txt;
+  $('estado').className = cls;
+  $('punto').className = 'punto' + (e === 'grabando' ? ' vivo' : '');
+  $('tiempo').textContent = (e === 'reproduciendo' || e === 'repro_pausa') ? fmt(st.posicion) : fmt(st.duracion);
+
+  $('grabar').classList.toggle('activo', grabando);
+  $('grabar').title = grabando ? 'Detener' : 'Grabar';
+  $('pausar').disabled = !grabando;
+  $('ico-pausa').innerHTML = e === 'pausado' ? PLAY : PAUSA;
+  $('pausar').title = e === 'pausado' ? 'Continuar' : 'Pausar';
+  $('reproducir').disabled = !hayToma && !grabando || (grabando && st.duracion < 0.2);
+  $('ico-repro').innerHTML = e === 'reproduciendo' ? PAUSA : PLAY;
+  $('reproducir').title = e === 'reproduciendo' ? 'Pausar reproducción' : 'Reproducir';
+  $('guardar').disabled = e === 'vacio' || (grabando && st.duracion < 0.2);
+  $('descartar').disabled = e === 'vacio';
+}
+
+// ---- forma de onda ----
+const cv = $('onda'), cx = cv.getContext('2d');
+function dibujar() {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const oro = css.getPropertyValue('--gold').trim(), ln = css.getPropertyValue('--ln').trim();
+  const paso = 4, n = Math.floor((w - 12) / paso);
+  const e = st.estado;
+  let datos, progreso = -1;
+  if (e === 'grabando' || e === 'pausado') {
+    if (e === 'grabando') { niveles.push(Math.min(1, Math.sqrt(st.nivel) * 1.15)); if (niveles.length > n) niveles.shift(); }
+    datos = niveles;
+  } else if (forma.length) {
+    datos = Array.from({ length: n }, (_, i) => forma[Math.floor(i * forma.length / n)]);
+    if (e === 'reproduciendo' || e === 'repro_pausa') progreso = st.duracion ? st.posicion / st.duracion : 0;
+  } else datos = [];
+  const off = e === 'grabando' || e === 'pausado' ? w - 6 - datos.length * paso : 6;
+  for (let i = 0; i < Math.max(datos.length, e === 'vacio' ? n : 0); i++) {
+    const v = datos[i] ?? 0;
+    const bh = Math.max(2, v * (h - 12));
+    const x = off + i * paso;
+    const activo = progreso < 0 ? (e === 'grabando' || e === 'pausado') : i / n <= progreso;
+    cx.fillStyle = activo ? oro : `rgba(${ln},${e === 'vacio' ? .12 : .28})`;
+    cx.beginPath(); cx.roundRect(x, (h - bh) / 2, 2, bh, 1); cx.fill();
+  }
+  requestAnimationFrame(dibujar);
+}
+
+// ---- acciones ----
+$('grabar').onclick = () => {
+  const e = st.estado;
+  if (e === 'grabando' || e === 'pausado') return llamar('notas_detener');
+  if ((e === 'listo' || e === 'repro_pausa' || e === 'reproduciendo') && !st.guardado && Date.now() > confirmarNueva) {
+    confirmarNueva = Date.now() + 3000;
+    return aviso('La grabación no está guardada. Pulsa otra vez para grabar una nueva.', 'error');
+  }
+  confirmarNueva = 0; aviso('');
+  llamar('notas_grabar');
+};
+$('pausar').onclick = () => llamar(st.estado === 'pausado' ? 'notas_grabar' : 'notas_pausar');
+$('reproducir').onclick = () => llamar(st.estado === 'reproduciendo' ? 'notas_pausar' : 'notas_reproducir');
+$('descartar').onclick = () => {
+  if (!st.guardado && Date.now() > confirmarNueva) {
+    confirmarNueva = Date.now() + 3000;
+    return aviso('Pulsa otra vez para descartar la grabación.', 'error');
+  }
+  confirmarNueva = 0; aviso(''); llamar('notas_descartar');
+};
+$('guardar').onclick = async () => {
+  aviso('Elige dónde guardarla…');
+  const r = await llamar('notas_guardar');
+  if (r && !r.error) aviso(r.guardado ? 'Guardada en ' + r.guardado.replace(/^\/Users\/[^/]+/, '~') : '', r.guardado ? 'ok' : '');
+};
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === ' ') { ev.preventDefault(); $('grabar').click(); }
+  else if (ev.key === 'p' || ev.key === 'P') $('pausar').disabled || $('pausar').click();
+  else if (ev.key === 'Enter') $('reproducir').disabled || $('reproducir').click();
+  else if ((ev.metaKey && (ev.key === 's' || ev.key === 'S'))) { ev.preventDefault(); $('guardar').disabled || $('guardar').click(); }
+});
+
+async function sondear() {
+  try { if (api() && !ocupado) aplicar(await api().notas_estado()); } catch (_) {}
+  setTimeout(sondear, st.estado === 'grabando' || st.estado === 'reproduciendo' ? 80 : 300);
+}
+if (window.pywebview && window.pywebview.api) sondear(); else window.addEventListener('pywebviewready', sondear, { once: true });
+pintar();
+requestAnimationFrame(dibujar);
+</script>
+</body>
+</html>
